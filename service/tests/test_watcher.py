@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,6 +23,11 @@ esac
 """
 
 
+def is_running(pid: int) -> bool:
+    state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True).stdout
+    return state[:1] not in (b"", b"Z")
+
+
 class WatcherTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         directory = tempfile.TemporaryDirectory(dir="/tmp" if os.access("/tmp", os.W_OK) else None)
@@ -34,6 +40,7 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
         patch = mock.patch.dict(os.environ, {"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": str(self.dir)})
         patch.start()
         self.addCleanup(patch.stop)
+        self.crashed = asyncio.Event()
         self.changes: asyncio.Queue[tuple[bool, herdr.Status]] = asyncio.Queue()
 
     def set_status(self, status: str) -> None:
@@ -41,7 +48,12 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
         (self.dir / "agents").write_text(json.dumps({"result": {"agents": [agent]}}))
 
     def watch(self, session: str = "", poll_seconds: int = 300) -> None:
-        watcher = Watcher(session, poll_seconds, lambda live, status: self.changes.put_nowait((live, status)))
+        watcher = Watcher(
+            session,
+            poll_seconds,
+            lambda live, status: self.changes.put_nowait((live, status)),
+            self.crashed.set,
+        )
         self.addCleanup(watcher.stop)
 
     async def wait_for(self, live: bool, kind: str, *statuses: str) -> None:
@@ -76,6 +88,26 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
             self.set_status("blocked")
             await self.wait_for(False, "agents", "blocked")
         self.assertIn("--session=work agent list", (self.dir / "calls").read_text().splitlines())
+
+    async def test_a_crash_is_reported(self) -> None:
+        with (
+            mock.patch.object(herdr, "list_agents", side_effect=RuntimeError("bug")),
+            self.assertLogs("herdr_pip_service.watcher", "ERROR"),
+        ):
+            self.watch()
+            async with asyncio.timeout(5):
+                await self.crashed.wait()
+
+    async def test_a_timeout_ends_what_a_wrapper_started(self) -> None:
+        self.herdr.write_text('#!/bin/sh\nsleep 30 &\necho $! >"$(dirname "$0")/pid"\nwait\n')
+        with mock.patch.object(herdr, "TIMEOUT_S", 0.5):
+            self.assertEqual((await herdr.list_agents("")).message, "herdr agent list timed out")
+        pid = int((self.dir / "pid").read_text())
+        for _ in range(100):
+            if not await asyncio.to_thread(is_running, pid):
+                return
+            await asyncio.sleep(0.05)
+        self.fail("still running")
 
     async def test_missing_herdr(self) -> None:
         self.herdr.unlink()

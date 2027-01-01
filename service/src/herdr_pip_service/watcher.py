@@ -6,7 +6,7 @@ same, slowly while the event stream is connected and every poll_seconds when it 
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 
 from . import herdr
 
@@ -21,22 +21,36 @@ OnChange = Callable[[bool, herdr.Status], None]
 
 
 class Watcher:
-    def __init__(self, session: str, poll_seconds: int, on_change: OnChange) -> None:
+    def __init__(
+        self, session: str, poll_seconds: int, on_change: OnChange, on_crash: Callable[[], None]
+    ) -> None:
         self._session = session
         self._poll_seconds = max(1, poll_seconds)
         self._on_change = on_change
+        self._on_crash = on_crash
+        self._warned = False
         self._refresh = asyncio.Event()
         self._status: herdr.Status | None = None
         self._live = False
         self._reported: tuple[bool, herdr.Status] | None = None
         self._panes: frozenset[str] | None = None
         self._stream_task: asyncio.Task[None] | None = None
-        self._poll_task = asyncio.create_task(self._poll())
+        self._poll_task = self._start(self._poll())
 
     def stop(self) -> None:
         self._poll_task.cancel()
         if self._stream_task:
             self._stream_task.cancel()
+
+    def _start(self, work: Coroutine[None, None, None]) -> asyncio.Task[None]:
+        task = asyncio.create_task(work)
+        task.add_done_callback(self._ended)
+        return task
+
+    def _ended(self, task: asyncio.Task[None]) -> None:
+        if not task.cancelled() and (error := task.exception()):
+            log.error("watching failed", exc_info=error)
+            self._on_crash()
 
     async def _poll(self) -> None:
         while True:
@@ -65,20 +79,19 @@ class Watcher:
             self._stream_task = None
         self._live = False
         if panes is not None:
-            self._stream_task = asyncio.create_task(self._stream(panes))
+            self._stream_task = self._start(self._stream(panes))
 
     async def _stream(self, panes: frozenset[str]) -> None:
         retry = RETRY_MIN_S
-        warned = False
         while True:
             try:
                 await self._read_events(panes)
             except (herdr.HerdrError, herdr.HerdrNotFoundError, OSError, ValueError) as e:
                 if self._live:
-                    retry, warned = RETRY_MIN_S, False
-                if not warned:
+                    retry, self._warned = RETRY_MIN_S, False
+                if not self._warned:
                     log.warning("event stream unavailable, polling instead: %s", e)
-                    warned = True
+                    self._warned = True
             self._set_live(False)
             await asyncio.sleep(retry)
             retry = min(retry * 2, RETRY_MAX_S)

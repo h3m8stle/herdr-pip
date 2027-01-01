@@ -14,6 +14,8 @@ herdr-pip-service install
 `install` writes one file, `~/.local/share/dbus-1/services/io.github.hungify.HerdrPipService.service`, so that D-Bus
 starts the service when the extension asks for it. The service exits 30 seconds after the last use.
 
+After an upgrade, run `herdr-pip-service install` again: it stops the running service, and the extension starts the new one.
+
 To remove it: `herdr-pip-service uninstall`, then `pipx uninstall herdr-pip-service`.
 
 ## What it runs

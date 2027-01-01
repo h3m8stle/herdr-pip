@@ -32,8 +32,9 @@ const INTERFACE_XML = `
   </interface>
 </node>`;
 
-const RESTART_S = 2;
-const RETRY_S = 30;
+const RETRY_MIN_S = 2;
+const RETRY_MAX_S = 30;
+const STABLE_US = 60_000_000;
 
 type StatusChanged = [session: string, live: boolean, kind: string, message: string, agents: AgentRow[]];
 
@@ -50,7 +51,6 @@ interface ServiceMethods {
 }
 
 type ServiceProxy = Gio.DBusProxy & ServiceMethods;
-// The typings declare a plain function, but it is called with `new`.
 const ServiceProxy = Gio.DBusProxy.makeProxyWrapper(INTERFACE_XML) as unknown as new (
     bus: Gio.DBusConnection,
     name: string,
@@ -80,6 +80,9 @@ export class HerdrService {
     private _signalId = 0;
     private _ownerId = 0;
     private _retryId = 0;
+    private _retryS = RETRY_MIN_S;
+    private _watchedAt = 0;
+    private _watchesPending = 0;
     private _session = '';
     private _pollSeconds = 0;
     private _live = false;
@@ -101,7 +104,7 @@ export class HerdrService {
                 this._connect(proxy);
             },
             this._cancellable,
-            Gio.DBusProxyFlags.DO_NOT_AUTO_START_AT_CONSTRUCTION,
+            Gio.DBusProxyFlags.DO_NOT_AUTO_START_AT_CONSTRUCTION | Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES,
         );
     }
 
@@ -116,7 +119,9 @@ export class HerdrService {
         if (this._proxy) {
             this._proxy.disconnectSignal(this._signalId);
             this._proxy.disconnect(this._ownerId);
-            this._proxy.StopAsync(Gio.DBusCallFlags.NO_AUTO_START).catch(() => undefined);
+            // A Watch still waiting for the service to start will reach it, so Stop has to queue behind it.
+            const flags = this._watchesPending ? Gio.DBusCallFlags.NONE : Gio.DBusCallFlags.NO_AUTO_START;
+            this._proxy.StopAsync(flags).catch(() => undefined);
             this._proxy = null;
         }
     }
@@ -128,7 +133,10 @@ export class HerdrService {
     }
 
     async focus(paneId: string): Promise<void> {
-        await this._proxy?.FocusAsync(this._session, paneId, this._cancellable);
+        if (!this._proxy) {
+            throw new Error('not connected to herdr-pip-service yet');
+        }
+        await this._proxy.FocusAsync(this._session, paneId, this._cancellable);
     }
 
     async clientAncestries(): Promise<number[][]> {
@@ -150,7 +158,7 @@ export class HerdrService {
         this._ownerId = proxy.connect('notify::g-name-owner', () => {
             if (proxy.g_name_owner === null) {
                 this._live = false;
-                this._retryIn(RESTART_S);
+                this._retry();
             }
         });
         this._watch();
@@ -158,19 +166,40 @@ export class HerdrService {
 
     private _watch(): void {
         this._cancelRetry();
-        this._proxy?.WatchAsync(this._session, this._pollSeconds, this._cancellable).catch((e: unknown) => {
-            if (this._cancellable.is_cancelled()) {
-                return;
-            }
-            this._onSummary(isNotInstalled(e) ? NO_SERVICE : summarize('error', errorText(e), []));
-            this._retryIn(RETRY_S);
-        });
+        const proxy = this._proxy;
+        if (!proxy) {
+            return;
+        }
+        const isRunning = () => proxy.g_name_owner !== null;
+        const wasRunning = isRunning();
+        this._watchedAt = GLib.get_monotonic_time();
+        this._watchesPending++;
+        proxy
+            .WatchAsync(this._session, this._pollSeconds, this._cancellable)
+            .catch((e: unknown) => {
+                if (this._cancellable.is_cancelled()) {
+                    return;
+                }
+                // A service that exits during the call is only restarted, without an error.
+                if (!wasRunning || isRunning()) {
+                    this._onSummary(isNotInstalled(e) ? NO_SERVICE : summarize('error', errorText(e), []));
+                }
+                this._retry();
+            })
+            .finally(() => {
+                this._watchesPending--;
+            });
     }
 
-    private _retryIn(seconds: number): void {
+    /** Watches again, waiting longer each time unless the last attempt held for a while. */
+    private _retry(): void {
         this._cancelRetry();
-        this._retryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+        if (GLib.get_monotonic_time() - this._watchedAt > STABLE_US) {
+            this._retryS = RETRY_MIN_S;
+        }
+        this._retryId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, this._retryS, () => {
             this._retryId = 0;
+            this._retryS = Math.min(this._retryS * 2, RETRY_MAX_S);
             this._watch();
             return GLib.SOURCE_REMOVE;
         });

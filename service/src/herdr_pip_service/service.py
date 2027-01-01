@@ -68,6 +68,7 @@ class HerdrPipService(ServiceInterface):
             session,
             poll_seconds,
             lambda live, status: self.StatusChanged(session, live, status),
+            self._bus.disconnect,  # the extension starts the service again
         )
 
     @dbus_method()

@@ -171,6 +171,11 @@ service_pid() {
         --method org.freedesktop.DBus.GetConnectionUnixProcessID "$SERVICE_NAME" | tr -dc '0-9 ' | awk '{print $NF}'
 }
 
+reload_bus() {
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.ReloadConfig >/dev/null
+}
+
 service_file="$HOME/.local/share/dbus-1/services/$SERVICE_NAME.service"
 old_pid="$(service_pid)"
 kill "$old_pid"
@@ -178,13 +183,11 @@ wait_for "a service that dies is started again" '.status.kind == "agents" and .l
 if [ "$(service_pid)" != "$old_pid" ]; then ok "as a new process"; else fail "as a new process"; fi
 
 mv "$service_file" "$HOME/service-file"
-gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-    --method org.freedesktop.DBus.ReloadConfig >/dev/null
+reload_bus
 kill "$(service_pid)"
 wait_for "without the service the badge is grey and says so" '.status.kind == "no-service" and .badgeInactive'
 mv "$HOME/service-file" "$service_file"
-gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-    --method org.freedesktop.DBus.ReloadConfig >/dev/null
+reload_bus
 wait_for "installing it is enough to bring the agents back" '.status.kind == "agents"' 35
 
 for _ in 1 2 3 4 5; do
@@ -192,6 +195,11 @@ for _ in 1 2 3 4 5; do
     extension Enable
 done
 wait_for "five disable/enable cycles leave a working badge" '.status.kind == "agents" and .badgeVisible'
+
+old_pid="$(service_pid)"
+"$REPO_ROOT/service/.venv/bin/herdr-pip-service" install >/dev/null
+wait_for "herdr-pip-service install restarts a running service" '.status.kind == "agents" and .live' 15
+if [ "$(service_pid)" != "$old_pid" ]; then ok "as a new process"; else fail "as a new process"; fi
 
 exported() {
     gdbus introspect --session --dest "$DBUS_DEST" --object-path "$DBUS_PATH" 2>/dev/null | grep -qF "interface $DBUS_IFACE "
@@ -204,10 +212,31 @@ while state >/dev/null || exported; do
     sleep 0.2
 done
 ok "disable removes the badge state and the D-Bus interface"
+
+service_is_quiet() {
+    sleep 1
+    : >"$HOME/fake-list.log"
+    touch "$HOME/fake-event"
+    sleep 2
+    if [ -s "$HOME/fake-list.log" ]; then fail "$1"; else ok "$1"; fi
+}
+
+service_is_quiet "and the service stops asking herdr"
+kill "$(service_pid)"
+cp "$service_file" "$HOME/service-file"
+sed -i "s|^Exec=\(.*\)|Exec=/bin/sh -c 'sleep 1; exec \1'|" "$service_file"
+reload_bus
+extension Enable
+sleep 0.4
+extension Disable
+sleep 2
+service_is_quiet "also when it was disabled while the service was starting"
+mv "$HOME/service-file" "$service_file"
+reload_bus
 extension Enable
 wait_for "enable brings it back" '.status.kind == "agents" and .badgeVisible'
 
-if grep -qE 'JS ERROR|JS WARNING|Gjs-CRITICAL' "$HOME/shell.log"; then
+if grep -qE 'JS ERROR|JS WARNING|Gjs-CRITICAL|Unhandled promise rejection' "$HOME/shell.log"; then
     fail "no errors or warnings in the Shell log"
 fi
 ok "no errors or warnings in the Shell log"

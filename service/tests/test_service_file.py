@@ -13,4 +13,4 @@ class ServiceFile(unittest.TestCase):
             )
 
     def test_python_path_is_quoted(self) -> None:
-        self.assertIn("\nExec='/a b/python' -m herdr_pip_service run\n", service_file_text("/a b/python"))
+        self.assertIn("\nExec='/a b/python' -P -m herdr_pip_service run\n", service_file_text("/a b/python"))

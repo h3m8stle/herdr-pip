@@ -1,10 +1,12 @@
 """Every herdr command this service runs, and the parsing of what herdr prints."""
 
 import asyncio
+import contextlib
 import json
 import os
 import re
 import shutil
+import signal
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -87,6 +89,7 @@ async def _run(session: str, *args: str) -> Output:
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            start_new_session=True,
         )
     except (OSError, ValueError) as e:
         raise HerdrError(str(e)) from e
@@ -97,7 +100,9 @@ async def _run(session: str, *args: str) -> Output:
         raise HerdrError(f"herdr {' '.join(args)} timed out") from e
     finally:
         if process.returncode is None:
-            process.kill()
+            # herdr may be a wrapper script: end what it started too, which holds the pipes open
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
     return Output(process.returncode == 0, stdout.decode(errors="replace"), stderr.decode(errors="replace"))
 
 

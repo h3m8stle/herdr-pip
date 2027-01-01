@@ -18,7 +18,8 @@ Shell modules:
 - `extension.ts` wiring only: settings, hotkey and the D-Bus entry points (`OpenMenu`, `Focus`)
   to the parts below. Picking an agent calls `Focus` on the service and raises the herdr window.
 - `herdrService.ts` the D-Bus proxy to [herdr-pip-service](../service/README.md), the only source of agent data. The
-  extension starts no processes. Calls `Watch` again when the service dies, and every 30 s while it is not installed.
+  extension starts no processes. Calls `Watch` again when the service dies or is not installed, after 2 s and
+  then less and less often, up to every 30 s.
 - `herdrWindow.ts` the terminal window hosting the herdr client: the nearest process with a window in each ancestry
   the service returns; a window titled "herdr" wins, then the most recently used.
 - `badge.ts` the floating "H" circle with its progress ring (animated with a `Clutter.Timeline` only while
