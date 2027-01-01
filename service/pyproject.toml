@@ -14,7 +14,7 @@ dependencies = ["dbus-fast>=4,<6"]
 classifiers = ["Operating System :: POSIX :: Linux", "Programming Language :: Python :: 3"]
 
 [project.urls]
-Homepage = "https://github.com/hungify/herdr-pip"
+Homepage = "https://github.com/h3m8stle/herdr-pip"
 
 [project.scripts]
 herdr-pip-service = "herdr_pip_service.__main__:main"

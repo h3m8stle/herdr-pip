@@ -1,6 +1,6 @@
 # herdr-pip-service
 
-The companion app of the [Herdr PiP](https://github.com/hungify/herdr-pip) GNOME Shell extension. It does everything
+The companion app of the [Herdr PiP](https://github.com/h3m8stle/herdr-pip) GNOME Shell extension. It does everything
 that involves [Herdr](https://herdr.dev) and reports to the extension over the session D-Bus. The extension itself
 starts no processes.
 

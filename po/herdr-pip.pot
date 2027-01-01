@@ -7,7 +7,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: herdr-pip\n"
-"Report-Msgid-Bugs-To: https://github.com/hungify/herdr-pip/issues\n"
+"Report-Msgid-Bugs-To: https://github.com/h3m8stle/herdr-pip/issues\n"
 "POT-Creation-Date: 2027-01-01 08:37+0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
