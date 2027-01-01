@@ -2,6 +2,7 @@
 fixtures="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/fixtures" && pwd)"
 args=" $* "
 if [[ "$args" == *" agent list "* ]]; then
+    echo list >>"$HOME/fake-list.log"
     cat "$HOME/fake-agent-list.json" 2>/dev/null || cat "$fixtures/agent-list.synthetic-blocked.json"
     exit 0
 fi

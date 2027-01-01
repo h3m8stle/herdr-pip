@@ -8,14 +8,14 @@
     </key>
     <key name="session" type="s">
       <default>''</default>
-      <summary>Herdr session name</summary>
-      <description>Passed as herdr --session NAME, and used to find the terminal window running that session. Empty means the default session.</description>
+      <summary>Herdr TUI session name</summary>
+      <description>Passed as herdr --session NAME, and used to find the terminal window running that session. Empty means the default session. The Herdr desktop app is followed in any case.</description>
     </key>
     <key name="poll-interval" type="u">
       <range min="1" max="300"/>
       <default>5</default>
       <summary>Seconds between agent status polls</summary>
-      <description>Each poll runs herdr agent list once. While herdr's event stream is connected, changes are picked up as they happen and the poll only runs every 60 seconds (or this interval, if longer) to catch anything the stream does not report.</description>
+      <description>Used by herdr-pip-service. While herdr's event stream is connected, changes are picked up as they happen and the poll only runs every 60 seconds (or this interval, if longer) to catch anything the stream does not report.</description>
     </key>
     <key name="show-indicator" type="b">
       <default>false</default>

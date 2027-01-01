@@ -9,7 +9,6 @@ export interface Agent {
     statusLabel: string;
     title: string;
     paneId: string;
-    focused: boolean;
     project: string;
     since: number | null;
 }
@@ -20,177 +19,30 @@ interface StatusCount {
 }
 
 export interface Summary {
-    kind: 'agents' | 'offline' | 'missing' | 'error' | 'waiting';
+    kind: 'agents' | 'offline' | 'missing' | 'error' | 'waiting' | 'no-service';
     agents: Agent[];
     parts: StatusCount[];
     attention: boolean;
     message: string;
 }
 
-interface PollResult {
-    exitOk?: boolean;
-    stdout?: string;
-    stderr?: string;
-    missing?: boolean;
-}
+/** pane id, name, status, status label, title, project: an agent in the service's StatusChanged signal. */
+export type AgentRow = [string, string, string, string, string, string];
 
-interface HerdrError {
-    code: string;
-    message: string;
-}
-
-function isStatus(value: unknown): value is Status {
+function isStatus(value: string): value is Status {
     return STATUSES.some(s => s === value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseJson(text: string): unknown {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return null;
-    }
-}
-
-function str(value: unknown, fallback: string): string {
-    return typeof value === 'string' ? value : fallback;
-}
-
-function firstText(values: readonly unknown[], fallback: string): string {
-    for (const value of values) {
-        if (typeof value === 'string' && value.trim() !== '') {
-            return value;
-        }
-    }
-
-    return fallback;
-}
-
-export function isPaneId(paneId: string): boolean {
-    return /^[^-\s]\S*$/.test(paneId);
-}
-
-const NOT_CLIENT = new Set([
-    'server',
-    'agent',
-    'pane',
-    'workspace',
-    'worktree',
-    'tab',
-    'api',
-    'status',
-    'notification',
-    'integration',
-    'config',
-    'channel',
-    'machine',
-    'update',
-    'completion',
-    'completions',
-    'terminal',
-    'plugin',
-    '--version',
-    '-V',
-    '--help',
-    '-h',
-    '--default-config',
-    '--skill',
-]);
-
-const INTERPRETER = /^(?:env|sh|bash|dash|zsh|ksh|fish)$/;
-
-function sessionName(session: string): string {
-    return session === 'default' ? '' : session;
-}
-
-function basename(path: string | undefined): string {
-    return path?.split('/').pop() ?? '';
-}
-
-export function isHerdrClient(argv: readonly string[], session = ''): boolean {
-    const start = basename(argv[0]) === 'herdr' ? 0 : INTERPRETER.test(basename(argv[0])) ? 1 : -1;
-    if (start < 0 || basename(argv[start]) !== 'herdr') {
-        return false;
-    }
-    const args = argv.slice(start + 1);
-    if (args.includes('--remote') || args.includes('--machine')) {
-        return false;
-    }
-
-    let attached = '';
-    for (let i = 0; i < args.length; i++) {
-        const arg = args[i];
-        if (arg === '--session') {
-            attached = args[++i] ?? '';
-        } else if (arg?.startsWith('--session=') === true) {
-            attached = arg.slice('--session='.length);
-        } else if (arg === 'session') {
-            if (args[i + 1] !== 'attach') {
-                return false;
-            }
-            attached = args[i + 2] ?? '';
-            break;
-        } else if (arg !== undefined && NOT_CLIENT.has(arg)) {
-            return false;
-        }
-    }
-    return sessionName(attached) === sessionName(session);
-}
-
-export function parsePpid(stat: string): number {
-    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    const ppid = Number(fields[1]);
-    return Number.isInteger(ppid) && ppid > 0 ? ppid : 0;
-}
-
-export async function windowOwner(
-    pid: number,
-    hasWindow: (pid: number) => boolean,
-    parent: (pid: number) => Promise<number>,
-): Promise<number> {
-    const seen = new Set<number>();
-    for (let p = pid; p > 1 && !seen.has(p); p = await parent(p)) {
-        if (hasWindow(p)) {
-            return p;
-        }
-        seen.add(p);
-    }
-    return 0;
-}
-
-export function parseError(text: string): HerdrError | null {
-    const root = parseJson(text);
-    const error = isRecord(root) ? root['error'] : null;
-    return isRecord(error) && typeof error['code'] === 'string'
-        ? {code: error['code'], message: str(error['message'], '')}
-        : null;
-}
-
-export function parseAgentList(text: string): Agent[] | null {
-    const root = parseJson(text);
-    const result = isRecord(root) ? root['result'] : null;
-    const agents = isRecord(result) ? result['agents'] : null;
-    if (!Array.isArray(agents)) {
-        return null;
-    }
-    return agents.map((a: unknown): Agent => {
-        const r = isRecord(a) ? a : {};
-        const status = isStatus(r['agent_status']) ? r['agent_status'] : 'unknown';
-        const labels = isRecord(r['state_labels']) ? r['state_labels'] : {};
-        return {
-            agent: firstText([r['display_agent'], r['name'], r['agent']], '?'),
-            status,
-            statusLabel: firstText([labels[status]], ''),
-            title: firstText([r['title'], r['terminal_title_stripped'], r['terminal_title']], ''),
-            paneId: str(r['pane_id'], ''),
-            focused: r['focused'] === true,
-            project: basename(firstText([r['cwd'], r['foreground_cwd']], '').replace(/\/+$/, '')),
-            since: null,
-        };
-    });
+function toAgent([paneId, agent, status, statusLabel, title, project]: AgentRow): Agent {
+    return {
+        paneId,
+        agent,
+        status: isStatus(status) ? status : 'unknown',
+        statusLabel,
+        title,
+        project,
+        since: null,
+    };
 }
 
 export function countByStatus(agents: readonly Agent[]): Record<Status, number> {
@@ -201,38 +53,30 @@ export function countByStatus(agents: readonly Agent[]): Record<Status, number> 
     return counts;
 }
 
-export function summarize({exitOk = false, stdout = '', stderr = '', missing = false}: PollResult): Summary {
-    if (missing) {
-        return {kind: 'missing', agents: [], parts: [], attention: false, message: ''};
-    }
+function emptySummary(kind: Summary['kind'], message = ''): Summary {
+    return {kind, agents: [], parts: [], attention: false, message};
+}
 
-    const agents = exitOk ? parseAgentList(stdout) : null;
-    if (agents) {
-        const counts = countByStatus(agents);
-        const parts = STATUSES.filter(s => counts[s] > 0).map(s => ({status: s, count: counts[s]}));
-        return {
-            kind: 'agents',
-            agents,
-            parts,
-            attention: ATTENTION.some(s => counts[s] > 0),
-            message: '',
-        };
+export function summarize(kind: string, message: string, rows: readonly AgentRow[]): Summary {
+    if (kind === 'offline' || kind === 'missing') {
+        return emptySummary(kind);
     }
-
-    const error = parseError(stderr) ?? parseError(stdout);
-    if (error?.code === 'server_not_running') {
-        return {kind: 'offline', agents: [], parts: [], attention: false, message: ''};
+    if (kind !== 'agents') {
+        return emptySummary('error', message);
     }
+    const agents = rows.map(toAgent);
+    const counts = countByStatus(agents);
     return {
-        kind: 'error',
-        agents: [],
-        parts: [],
-        attention: false,
-        message: error ? `${error.code}: ${error.message}` : (stderr.trim() || 'unexpected output').slice(0, 200),
+        kind: 'agents',
+        agents,
+        parts: STATUSES.filter(s => counts[s] > 0).map(s => ({status: s, count: counts[s]})),
+        attention: ATTENTION.some(s => counts[s] > 0),
+        message: '',
     };
 }
 
-export const WAITING: Summary = {kind: 'waiting', agents: [], parts: [], attention: false, message: ''};
+export const WAITING = emptySummary('waiting');
+export const NO_SERVICE = emptySummary('no-service');
 
 export type Gettext = (text: string) => string;
 
@@ -262,7 +106,9 @@ export function summaryText(summary: Summary, _: Gettext = untranslated): string
         case 'offline':
             return _('Herdr is not running');
         case 'missing':
-            return _('herdr command not found');
+            return _('Herdr was not found');
+        case 'no-service':
+            return _('herdr-pip-service is not installed. See Settings.');
         case 'waiting':
             return _('Checking Herdr…');
         case 'error':
@@ -297,6 +143,11 @@ export function toastAgents(
     enabled: {done: boolean; blocked: boolean},
 ): Agent[] {
     return newAttention(prev, agents).filter(a => (a.status === 'blocked' ? enabled.blocked : enabled.done));
+}
+
+/** The nearest process of each ancestry (a PID, its parent, and so on up) that owns a window. */
+export function windowOwners(ancestries: readonly (readonly number[])[], windowPids: ReadonlySet<number>): Set<number> {
+    return new Set(ancestries.flatMap(pids => pids.find(pid => windowPids.has(pid)) ?? []));
 }
 
 export function pickHerdrWindow<T>(windows: readonly T[], title: (window: T) => string | null): T | null {
@@ -344,37 +195,4 @@ export function durationText(ms: number): string {
     }
     const hours = Math.floor(minutes / 60);
     return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
-export function parseSocketPath(statusOutput: string): string | null {
-    const path = /^socket:[ \t]*(\S.*)$/m.exec(statusOutput)?.[1]?.trim();
-    return path !== undefined && path !== '' ? path : null;
-}
-
-const PANE_EVENTS = ['pane.created', 'pane.closed', 'pane.exited', 'pane.agent_detected'];
-
-export function subscribeRequest(paneIds: readonly string[]): string {
-    const subscriptions = [
-        ...PANE_EVENTS.map(type => ({type})),
-        ...paneIds.toSorted().map(paneId => ({type: 'pane.agent_status_changed', pane_id: paneId})),
-    ];
-    return `${JSON.stringify({id: 'herdr-pip', method: 'events.subscribe', params: {subscriptions}})}\n`;
-}
-
-export type StreamLine = {kind: 'started'} | {kind: 'event'} | {kind: 'error'; message: string} | {kind: 'other'};
-
-export function parseStreamLine(line: string): StreamLine {
-    const value = parseJson(line);
-    if (!isRecord(value)) {
-        return {kind: 'other'};
-    }
-    if (typeof value['event'] === 'string') {
-        return {kind: 'event'};
-    }
-    const result = value['result'];
-    if (isRecord(result) && result['type'] === 'subscription_started') {
-        return {kind: 'started'};
-    }
-    const error = parseError(line);
-    return error ? {kind: 'error', message: `${error.code}: ${error.message}`} : {kind: 'other'};
 }

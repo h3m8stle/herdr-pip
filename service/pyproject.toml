@@ -1,0 +1,34 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "herdr-pip-service"
+version = "0.4.0"
+description = "Session D-Bus service that reports Herdr agent status to the Herdr PiP GNOME Shell extension"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+dependencies = ["dbus-fast>=4,<6"]
+classifiers = ["Operating System :: POSIX :: Linux", "Programming Language :: Python :: 3"]
+
+[project.urls]
+Homepage = "https://github.com/h3m8stle/herdr-pip"
+
+[project.scripts]
+herdr-pip-service = "herdr_pip_service.__main__:main"
+
+[dependency-groups]
+dev = ["mypy", "ruff"]
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "RUF"]
+
+[tool.mypy]
+strict = true
+packages = ["herdr_pip_service"]
+mypy_path = "src"

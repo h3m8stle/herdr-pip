@@ -7,8 +7,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: herdr-pip\n"
-"Report-Msgid-Bugs-To: https://github.com/hungify/herdr-pip/issues\n"
-"POT-Creation-Date: 2026-11-02 20:41+0700\n"
+"Report-Msgid-Bugs-To: https://github.com/h3m8stle/herdr-pip/issues\n"
+"POT-Creation-Date: 2027-01-01 10:10+0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -26,16 +26,12 @@ msgstr ""
 msgid "(+%d more)"
 msgstr ""
 
-#: build/herdr-pip@hungify/extension.js
-msgid "herdr was not found in PATH or ~/.local/bin"
+#: build/herdr-pip@hungify/extension.js build/herdr-pip@hungify/herdr.js
+msgid "herdr-pip-service is not installed. See Settings."
 msgstr ""
 
 #: build/herdr-pip@hungify/extension.js
-msgid "Could not start herdr. See the Shell log for details."
-msgstr ""
-
-#: build/herdr-pip@hungify/extension.js
-msgid "Herdr is not open in a terminal window. Run herdr in a terminal first."
+msgid "No Herdr window found. Open Herdr first."
 msgstr ""
 
 #: build/herdr-pip@hungify/herdr.js
@@ -67,7 +63,7 @@ msgid "Herdr is not running"
 msgstr ""
 
 #: build/herdr-pip@hungify/herdr.js
-msgid "herdr command not found"
+msgid "Herdr was not found"
 msgstr ""
 
 #: build/herdr-pip@hungify/herdr.js
@@ -118,8 +114,8 @@ msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
 msgid ""
-"Click the badge to pick an agent: Herdr focuses it and its terminal window "
-"is raised. Drag the badge to move it."
+"Click the badge to pick an agent: Herdr focuses it and its window is raised. "
+"Drag the badge to move it."
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
@@ -131,11 +127,11 @@ msgid "Show the badge"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
-msgid "Position"
+msgid "Back to the top-right corner of the primary monitor"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
-msgid "Back to the top-right corner of the primary monitor"
+msgid "Position"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
@@ -227,11 +223,11 @@ msgid "Uses the system sound theme"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
-msgid "Quiet during Do Not Disturb"
+msgid "No toasts or sounds; the badge still updates"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
-msgid "No toasts or sounds; the badge still updates"
+msgid "Quiet during Do Not Disturb"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
@@ -240,12 +236,12 @@ msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
 msgid ""
-"Follows herdr's event stream, and polls \"herdr agent list\" when it is not "
-"available."
+"The separate app herdr-pip-service talks to herdr and reports to this "
+"extension over D-Bus. Install it in a terminal:"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
-msgid "Session, empty for the default (Enter to apply)"
+msgid "Herdr TUI session, empty for the default (Enter to apply)"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js

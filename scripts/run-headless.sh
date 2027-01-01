@@ -28,9 +28,14 @@ if [ -z "${HERDR_PIP_INNER:-}" ]; then
     fi
     [ -n "$herdr" ] && ln -s "$herdr" "$home/.local/bin/herdr"
 
-    env -i HOME="$home" USER="$USER" PATH="$home/.local/bin:/usr/local/bin:/usr/bin:/bin" \
+    uv sync --quiet --locked --project "$REPO_ROOT/service"
+    env -i HOME="$home" PATH="/usr/bin:/bin" "$REPO_ROOT/service/.venv/bin/herdr-pip-service" install >/dev/null 2>&1
+
+    # dbus-daemon takes the home directory from passwd, not $HOME, so XDG_DATA_HOME points it to the service file
+    env -i HOME="$home" XDG_DATA_HOME="$home/.local/share" USER="$USER" PATH="$home/.local/bin:/usr/local/bin:/usr/bin:/bin" \
         LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" TERM="${TERM:-xterm}" \
         HERDR_PIP_SETTINGS="${HERDR_PIP_SETTINGS:-}" HERDR_PIP_FAKE_HERDR="${HERDR_PIP_FAKE_HERDR:-}" HERDR_PIP_DEVKIT="${HERDR_PIP_DEVKIT:-}" HERDR_PIP_MONITORS="${HERDR_PIP_MONITORS:-}" \
+        HC_SOCKET="${HERDR_PIP_FAKE_HERDR:+$home/fake-core.sock}" \
         HERDR_PIP_HOST_WAYLAND="${WAYLAND_DISPLAY:-}" HERDR_PIP_INNER=1 dbus-run-session -- "${BASH_SOURCE[0]}" "$@"
     exit $?
 fi
@@ -38,6 +43,8 @@ fi
 gsettings set org.gnome.shell enabled-extensions "['$UUID', '$TESTKIT_UUID']"
 gsettings set org.gnome.shell disable-user-extensions false
 gsettings set org.gnome.shell welcome-dialog-last-shown-version '999'
+# the testkit's pointer can hit the corner, which opens the overview over the badge
+gsettings set org.gnome.desktop.interface enable-hot-corners false
 for kv in show-indicator=true ${HERDR_PIP_SETTINGS:-}; do
     gsettings --schemadir "$REPO_ROOT/build/$UUID/schemas" set "$SCHEMA" "${kv%%=*}" "${kv#*=}"
 done

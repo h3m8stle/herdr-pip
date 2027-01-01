@@ -148,7 +148,7 @@ export default class HerdrPipPreferences extends ExtensionPreferences {
         const badge = new Adw.PreferencesGroup({
             title: _('Badge'),
             description: _(
-                'Click the badge to pick an agent: Herdr focuses it and its terminal window is raised. Drag the badge to move it.',
+                'Click the badge to pick an agent: Herdr focuses it and its window is raised. Drag the badge to move it.',
             ),
         });
         page.add(badge);
@@ -220,12 +220,17 @@ export default class HerdrPipPreferences extends ExtensionPreferences {
 
         const status = new Adw.PreferencesGroup({
             title: _('Herdr'),
-            description: _('Follows herdr\'s event stream, and polls "herdr agent list" when it is not available.'),
+            description: _(
+                'The separate app herdr-pip-service talks to herdr and reports to this extension over D-Bus. Install it in a terminal:',
+            ),
         });
         page.add(status);
+        for (const command of ['pipx install herdr-pip-service', 'herdr-pip-service install']) {
+            status.add(new Adw.ActionRow({title: command, title_selectable: true}));
+        }
 
         const session = new Adw.EntryRow({
-            title: _('Session, empty for the default (Enter to apply)'),
+            title: _('Herdr TUI session, empty for the default (Enter to apply)'),
             show_apply_button: true,
             text: settings.get_string('session'),
         });
