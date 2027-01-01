@@ -186,13 +186,13 @@ class HerdrPip {
 
     private async _raiseHerdr(paneId: string): Promise<void> {
         await this._service.focus(paneId);
-        const ancestries = await this._service.clientAncestries();
+        const ancestries = await this._service.clientAncestries(paneId);
         if (this._destroyed) {
             return;
         }
         const win = findHerdrWindow(ancestries);
         if (!win) {
-            Main.notify('Herdr PiP', _('Herdr is not open in a terminal window. Run herdr in a terminal first.'));
+            Main.notify('Herdr PiP', _('No Herdr window found. Open Herdr first.'));
             return;
         }
         Main.activateWindow(win, global.display.get_current_time_roundtrip());

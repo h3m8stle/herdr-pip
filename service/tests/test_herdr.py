@@ -2,8 +2,8 @@ import json
 import unittest
 from pathlib import Path
 
-from herdr_pip_service import herdr
-from herdr_pip_service.herdr import Output, Status
+from herdr_pip_service import common, herdr
+from herdr_pip_service.common import HerdrError, Output, Status
 
 FIXTURES = Path(__file__).parents[2] / "test/fixtures"
 
@@ -12,7 +12,7 @@ def fixture(name: str) -> str:
     return (FIXTURES / name).read_text()
 
 
-def agents(**fields: object) -> tuple[herdr.Agent, ...]:
+def agents(**fields: object) -> tuple[common.Agent, ...]:
     return herdr.parse_agents(json.dumps({"result": {"agents": [fields]}})) or ()
 
 
@@ -95,12 +95,12 @@ class EventStream(unittest.TestCase):
         self.assertEqual(herdr.parse_stream_line('{"event":"pane.closed","data":{}}'), "event")
         self.assertEqual(herdr.parse_stream_line("not json"), "other")
         self.assertEqual(herdr.parse_stream_line('{"id":"x","result":{"type":"pong"}}'), "other")
-        with self.assertRaisesRegex(herdr.HerdrError, "invalid_request: bad"):
+        with self.assertRaisesRegex(HerdrError, "invalid_request: bad"):
             herdr.parse_stream_line('{"error":{"code":"invalid_request","message":"bad"}}')
 
 
 class PaneId(unittest.TestCase):
     def test_flags_and_blanks_are_rejected(self) -> None:
-        self.assertTrue(herdr.is_pane_id("wA:p1"))
+        self.assertTrue(common.is_pane_id("wA:p1"))
         for bad in ("", "--help", "w1 p1", "w1\n"):
-            self.assertFalse(herdr.is_pane_id(bad), bad)
+            self.assertFalse(common.is_pane_id(bad), bad)

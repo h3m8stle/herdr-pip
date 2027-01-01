@@ -9,8 +9,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from herdr_pip_service import herdr
-from herdr_pip_service.watcher import Watcher
+from herdr_pip_service import common
+from herdr_pip_service.common import HerdrError, Status
+from herdr_pip_service.herdr import Tui
+from herdr_pip_service.watcher import Watcher, combine
 
 SCRIPT = """#!/bin/sh
 cd "$(dirname "$0")"
@@ -41,7 +43,7 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
         patch.start()
         self.addCleanup(patch.stop)
         self.crashed = asyncio.Event()
-        self.changes: asyncio.Queue[tuple[bool, herdr.Status]] = asyncio.Queue()
+        self.changes: asyncio.Queue[tuple[bool, Status]] = asyncio.Queue()
 
     def set_status(self, status: str) -> None:
         agent = {"pane_id": "p1", "agent": "claude", "agent_status": status}
@@ -49,7 +51,7 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
 
     def watch(self, session: str = "", poll_seconds: int = 300) -> None:
         watcher = Watcher(
-            session,
+            Tui(session),
             poll_seconds,
             lambda live, status: self.changes.put_nowait((live, status)),
             self.crashed.set,
@@ -91,7 +93,7 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_crash_is_reported(self) -> None:
         with (
-            mock.patch.object(herdr, "list_agents", side_effect=RuntimeError("bug")),
+            mock.patch.object(Tui, "list_agents", side_effect=RuntimeError("bug")),
             self.assertLogs("herdr_pip_service.watcher", "ERROR"),
         ):
             self.watch()
@@ -100,8 +102,8 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_timeout_ends_what_a_wrapper_started(self) -> None:
         self.herdr.write_text('#!/bin/sh\nsleep 30 &\necho $! >"$(dirname "$0")/pid"\nwait\n')
-        with mock.patch.object(herdr, "TIMEOUT_S", 0.5):
-            self.assertEqual((await herdr.list_agents("")).message, "herdr agent list timed out")
+        with mock.patch.object(common, "TIMEOUT_S", 2):
+            self.assertEqual((await Tui("").list_agents()).message, "herdr agent list timed out")
         pid = int((self.dir / "pid").read_text())
         for _ in range(100):
             if not await asyncio.to_thread(is_running, pid):
@@ -115,7 +117,23 @@ class WatcherTest(unittest.IsolatedAsyncioTestCase):
         await self.wait_for(False, "missing")
 
     async def test_focus(self) -> None:
-        await herdr.focus_agent("", "p1")
+        await Tui("").focus_agent("p1")
         self.assertEqual((self.dir / "calls").read_text(), "agent focus p1\n")
-        with self.assertRaisesRegex(herdr.HerdrError, "agent_not_found: no"):
-            await herdr.focus_agent("", "bad")
+        with self.assertRaisesRegex(HerdrError, "agent_not_found: no"):
+            await Tui("").focus_agent("bad")
+
+
+class Combine(unittest.TestCase):
+    def test_agents_of_every_source_that_answers(self) -> None:
+        a = common.Agent("p1", "claude", "done", "", "", "")
+        b = common.Agent("app:t7", "pi", "working", "", "", "")
+        tui, app = Status("agents", agents=(a,)), Status("agents", agents=(b,))
+        self.assertEqual(combine([(True, tui), (True, app)]), (True, Status("agents", agents=(a, b))))
+        self.assertEqual(combine([(True, tui), (False, app)]), (False, Status("agents", agents=(a, b))))
+        self.assertEqual(combine([(False, Status("missing")), (True, app)]), (True, app))
+
+    def test_the_most_telling_reason_when_none_answers(self) -> None:
+        missing, offline, error = Status("missing"), Status("offline"), Status("error", "x")
+        self.assertEqual(combine([(False, missing), (False, offline)]), (False, offline))
+        self.assertEqual(combine([(False, offline), (False, error)]), (False, error))
+        self.assertEqual(combine([(False, missing), (False, missing)]), (False, missing))

@@ -14,7 +14,7 @@ interface PipInternals {
     _settings: Gio.Settings;
     _summary: {kind: string; parts: unknown; message: string} | null;
     _indicator: unknown;
-    _service: {live: boolean; clientAncestries(): Promise<number[][]>};
+    _service: {live: boolean; clientAncestries(paneId: string): Promise<number[][]>};
     _badge: {
         _actor: {visible: boolean; get_position(): [number, number]};
         _button: {width: number; has_style_class_name(name: string): boolean};
@@ -186,7 +186,7 @@ class Testkit {
             throw new Error(`${PIP_UUID} is not enabled`);
         }
         const {findHerdrWindow} = (await import(ext.dir.get_child('herdrWindow.js').get_uri())) as HerdrWindowModule;
-        const herdrWindow = findHerdrWindow(await pip._service.clientAncestries().catch(() => []));
+        const herdrWindow = findHerdrWindow(await pip._service.clientAncestries('').catch(() => []));
         const badge = pip._badge;
         return JSON.stringify({
             shell: Config.PACKAGE_VERSION,

@@ -55,7 +55,7 @@ test('summarize: agents, attention and order', () => {
 test('summaryText for every kind', () => {
     assert.equal(summaryText(agentsSummary()), 'No agents running');
     assert.equal(summaryText(summarize('offline', '', [])), 'Herdr is not running');
-    assert.equal(summaryText(summarize('missing', '', [])), 'herdr command not found');
+    assert.equal(summaryText(summarize('missing', '', [])), 'Herdr was not found');
     assert.equal(summaryText(summarize('error', 'segfault', [])), 'segfault');
     assert.equal(summarize('kind from a newer service', '', []).kind, 'error');
     assert.equal(summaryText(WAITING), 'Checking Herdr…');

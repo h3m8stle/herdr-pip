@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from herdr_pip_service.processes import ancestry, client_ancestries, is_client, parse_ppid
+from herdr_pip_service.processes import ancestry, app_pids, client_ancestries, is_client, parse_ppid
 
 
 class IsClient(unittest.TestCase):
@@ -74,9 +74,11 @@ class Ancestry(unittest.TestCase):
         self.add(20, 10, "zsh")
         self.add(10, 1, "ptyxis")
         self.add(40, 20, "herdr", "agent", "list")
+        self.add(50, 20, "/home/u/.local/bin/herdr-app")
         (self.proc / "self").mkdir()
         self.assertEqual(client_ancestries("", self.proc), [[30, 20, 10]])
         self.assertEqual(client_ancestries("work", self.proc), [])
+        self.assertEqual(app_pids(self.proc), [[50]])
 
     def test_a_loop_ends(self) -> None:
         self.add(7, 8)

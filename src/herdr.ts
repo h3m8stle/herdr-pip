@@ -106,7 +106,7 @@ export function summaryText(summary: Summary, _: Gettext = untranslated): string
         case 'offline':
             return _('Herdr is not running');
         case 'missing':
-            return _('herdr command not found');
+            return _('Herdr was not found');
         case 'no-service':
             return _('herdr-pip-service is not installed. See Settings.');
         case 'waiting':

@@ -20,6 +20,7 @@ const INTERFACE_XML = `
     </method>
     <method name="GetClientPids">
       <arg type="s" direction="in" name="session"/>
+      <arg type="s" direction="in" name="pane_id"/>
       <arg type="aau" direction="out" name="ancestries"/>
     </method>
     <signal name="StatusChanged">
@@ -42,7 +43,7 @@ interface ServiceMethods {
     WatchAsync(session: string, pollSeconds: number, cancellable: Gio.Cancellable): Promise<void>;
     StopAsync(flags: Gio.DBusCallFlags): Promise<void>;
     FocusAsync(session: string, paneId: string, cancellable: Gio.Cancellable): Promise<void>;
-    GetClientPidsAsync(session: string, cancellable: Gio.Cancellable): Promise<[number[][]]>;
+    GetClientPidsAsync(session: string, paneId: string, cancellable: Gio.Cancellable): Promise<[number[][]]>;
     connectSignal(
         name: 'StatusChanged',
         callback: (proxy: Gio.DBusProxy, sender: string, args: StatusChanged) => void,
@@ -139,8 +140,8 @@ export class HerdrService {
         await this._proxy.FocusAsync(this._session, paneId, this._cancellable);
     }
 
-    async clientAncestries(): Promise<number[][]> {
-        const [ancestries] = (await this._proxy?.GetClientPidsAsync(this._session, this._cancellable)) ?? [[]];
+    async clientAncestries(paneId: string): Promise<number[][]> {
+        const [ancestries] = (await this._proxy?.GetClientPidsAsync(this._session, paneId, this._cancellable)) ?? [[]];
         return ancestries;
     }
 

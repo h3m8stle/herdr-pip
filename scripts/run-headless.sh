@@ -35,6 +35,7 @@ if [ -z "${HERDR_PIP_INNER:-}" ]; then
     env -i HOME="$home" XDG_DATA_HOME="$home/.local/share" USER="$USER" PATH="$home/.local/bin:/usr/local/bin:/usr/bin:/bin" \
         LANG="${LANG:-C.UTF-8}" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" TERM="${TERM:-xterm}" \
         HERDR_PIP_SETTINGS="${HERDR_PIP_SETTINGS:-}" HERDR_PIP_FAKE_HERDR="${HERDR_PIP_FAKE_HERDR:-}" HERDR_PIP_DEVKIT="${HERDR_PIP_DEVKIT:-}" HERDR_PIP_MONITORS="${HERDR_PIP_MONITORS:-}" \
+        HC_SOCKET="${HERDR_PIP_FAKE_HERDR:+$home/fake-core.sock}" \
         HERDR_PIP_HOST_WAYLAND="${WAYLAND_DISPLAY:-}" HERDR_PIP_INNER=1 dbus-run-session -- "${BASH_SOURCE[0]}" "$@"
     exit $?
 fi

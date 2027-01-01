@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: herdr-pip\n"
 "Report-Msgid-Bugs-To: https://github.com/h3m8stle/herdr-pip/issues\n"
-"POT-Creation-Date: 2027-01-01 08:37+0700\n"
+"POT-Creation-Date: 2027-01-01 10:10+0700\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -31,7 +31,7 @@ msgid "herdr-pip-service is not installed. See Settings."
 msgstr ""
 
 #: build/herdr-pip@hungify/extension.js
-msgid "Herdr is not open in a terminal window. Run herdr in a terminal first."
+msgid "No Herdr window found. Open Herdr first."
 msgstr ""
 
 #: build/herdr-pip@hungify/herdr.js
@@ -63,7 +63,7 @@ msgid "Herdr is not running"
 msgstr ""
 
 #: build/herdr-pip@hungify/herdr.js
-msgid "herdr command not found"
+msgid "Herdr was not found"
 msgstr ""
 
 #: build/herdr-pip@hungify/herdr.js
@@ -114,8 +114,8 @@ msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
 msgid ""
-"Click the badge to pick an agent: Herdr focuses it and its terminal window "
-"is raised. Drag the badge to move it."
+"Click the badge to pick an agent: Herdr focuses it and its window is raised. "
+"Drag the badge to move it."
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
@@ -241,7 +241,7 @@ msgid ""
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js
-msgid "Session, empty for the default (Enter to apply)"
+msgid "Herdr TUI session, empty for the default (Enter to apply)"
 msgstr ""
 
 #: build/herdr-pip@hungify/prefs.js

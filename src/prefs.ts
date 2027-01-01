@@ -148,7 +148,7 @@ export default class HerdrPipPreferences extends ExtensionPreferences {
         const badge = new Adw.PreferencesGroup({
             title: _('Badge'),
             description: _(
-                'Click the badge to pick an agent: Herdr focuses it and its terminal window is raised. Drag the badge to move it.',
+                'Click the badge to pick an agent: Herdr focuses it and its window is raised. Drag the badge to move it.',
             ),
         });
         page.add(badge);
@@ -230,7 +230,7 @@ export default class HerdrPipPreferences extends ExtensionPreferences {
         }
 
         const session = new Adw.EntryRow({
-            title: _('Session, empty for the default (Enter to apply)'),
+            title: _('Herdr TUI session, empty for the default (Enter to apply)'),
             show_apply_button: true,
             text: settings.get_string('session'),
         });

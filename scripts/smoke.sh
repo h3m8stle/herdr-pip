@@ -190,6 +190,33 @@ mv "$HOME/service-file" "$service_file"
 reload_bus
 wait_for "installing it is enough to bring the agents back" '.status.kind == "agents"' 35
 
+cat >"$HOME/fake-terminals.json" <<'JSON'
+[{"address": "t7", "state": "live", "cwd": "/srv/web", "title": "App task", "turn": 1,
+  "labels": {"herdr.seen": "1"}, "status": {"state": "working", "app": "pi"}}]
+JSON
+# shellcheck disable=SC2016
+printf '#!/bin/sh\necho "$*" >>"$HOME/fake-app.log"\n' >"$HOME/.local/bin/herdr-app"
+chmod +x "$HOME/.local/bin/herdr-app"
+python3 -I "$REPO_ROOT/test/fake-herdr-core.py" "$HC_SOCKET" &
+core=$!
+wait_for "agents of the Herdr app join those of the terminal app" \
+    '[.status.parts[] | "\(.count) \(.status)"] == ["3 done", "1 working"] and .live' 15
+call Focus app:t7
+wait_file "focusing one runs herdr-app" "$HOME/fake-app.log" 'do agent.focus --terminal t7'
+jq '.[0].turn = 2 | .[0].status.state = "idle"' "$HOME/fake-terminals.json" >"$HOME/terminals.new"
+mv "$HOME/terminals.new" "$HOME/fake-terminals.json"
+touch "$HOME/fake-core-event"
+wait_for "one that finishes unseen is done and shows a toast" '(.toast // "") == "pi · App task is done"' 5
+herdr_link="$(readlink "$HOME/.local/bin/herdr")"
+rm "$HOME/.local/bin/herdr"
+touch "$HOME/fake-event"
+wait_for "the Herdr app works without the terminal app" \
+    '[.status.parts[] | "\(.count) \(.status)"] == ["1 done"] and .live and (.badgeInactive | not)'
+ln -s "$herdr_link" "$HOME/.local/bin/herdr"
+kill "$core"
+rm "$HOME/.local/bin/herdr-app"
+wait_for "and the terminal app without the Herdr app" '[.status.parts[] | "\(.count) \(.status)"] == ["3 done"]' 15
+
 for _ in 1 2 3 4 5; do
     extension Disable
     extension Enable

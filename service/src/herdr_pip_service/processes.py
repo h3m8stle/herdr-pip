@@ -1,4 +1,4 @@
-"""Finding the herdr clients among the user's processes, through /proc."""
+"""Finding Herdr's windows among the user's processes, through /proc."""
 
 import os
 import re
@@ -16,6 +16,15 @@ NOT_CLIENT = set(
 def client_ancestries(session: str, proc: Path = Path("/proc")) -> list[list[int]]:
     """For each herdr client of the session: its PID, then its parent's, and so on up."""
     return [ancestry(pid, proc) for pid in _user_pids(proc) if is_client(_argv(pid, proc), session)]
+
+
+def app_pids(proc: Path = Path("/proc")) -> list[list[int]]:
+    """Each herdr-app process, in the same form. It owns its window itself, so its parents do not matter."""
+    return [[pid] for pid in _user_pids(proc) if is_app(_argv(pid, proc))]
+
+
+def is_app(argv: list[str]) -> bool:
+    return bool(argv) and argv[0].rpartition("/")[2] == "herdr-app"
 
 
 def ancestry(pid: int, proc: Path = Path("/proc")) -> list[int]:

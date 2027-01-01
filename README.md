@@ -1,27 +1,26 @@
 # herdr-pip
 
 A floating badge for [Herdr](https://herdr.dev) on **GNOME Shell 50 (Wayland)**. It shows agent status over any
-window, fullscreen ones included. Click it, pick an agent, and you land in your own Herdr terminal window on that
-agent.
+window, fullscreen ones included. Click it, pick an agent, and you land in your own Herdr window on that agent. Works with the Herdr desktop app and Herdr TUI.
 
 It has two parts: the GNOME Shell extension (everything you see) and [herdr-pip-service](service/README.md), a Python
-app that runs the `herdr` CLI and reports to the extension over the session D-Bus. The extension starts no processes.
+app that follows Herdr and reports to the extension over the session D-Bus. The extension starts no processes.
 
-Status: works on GNOME Shell 50.6 (Fedora 44) with herdr 0.9.5.
+Status: works on GNOME Shell 50 (Fedora 44) with Herdr TUI 0.9.5 and the Herdr app with herdr-core 0.1.23.
 
 ## Features
 
 - **Badge**: an "H" circle that stays above fullscreen windows. A ring shows status changes (blue spin: working,
   green fill: done, red pulse: blocked) and a dot shows that an agent is blocked (red) or done (green). Drag it
   anywhere, also to another monitor. It turns grey when herdr is not running, not found or fails.
-- **Agent menu**: click the badge or press `Super+Shift+H`. Picking an agent runs `herdr agent focus <pane>` and
-  raises the terminal window where your herdr client runs. No terminal is launched. Agents are listed blocked first,
+- **Agent menu**: click the badge or press `Super+Shift+H`. Picking an agent focuses it in Herdr and raises
+  the Herdr app, or the terminal window where Herdr TUI runs. Nothing is launched. Agents are listed blocked first,
   then done, working and idle, the longest waiting first, with how long each has been in its status (counted from
   when the extension saw the change) and, when they span several projects, the project (last directory of the
   agent's working directory).
 - **Toasts** next to the badge when an agent is done or blocked. Click one to jump to that agent.
-- **Live updates** from herdr's event stream on its API socket. Polling `herdr agent list` takes over (every
-  `poll-interval` seconds) whenever the stream is not connected.
+- **Live updates** from Herdr's event stream. Polling takes over (every `poll-interval` seconds) whenever the stream
+  is not connected.
 - **Sound** from the system sound theme when an agent is blocked (optionally also when one is done). Toasts and
   sounds stay quiet while GNOME's Do Not Disturb is on; the badge keeps updating.
 - Optional top bar icon. Settings: `gnome-extensions prefs herdr-pip@hungify`.
@@ -100,7 +99,7 @@ screenshots and inject clicks through it, so remove it when done (`scripts/dev-i
 
 ## Known gaps
 
-- The service finds the herdr client through `/proc` process ancestry. It is not found when herdr runs inside tmux, screen or
+- Herdr TUI: the service finds the herdr client through `/proc` process ancestry. It is not found when herdr runs inside tmux, screen or
   ssh, in a Flatpak terminal, or under gnome-terminal-server.
 - Over a fullscreen window the badge sits one top-bar height below the screen edge. It does not cover a fullscreen
   window on another monitor.
