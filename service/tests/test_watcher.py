@@ -1,0 +1,89 @@
+"""The watcher against a fake herdr executable and a fake event socket."""
+
+import asyncio
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from herdr_pip_service import herdr
+from herdr_pip_service.watcher import Watcher
+
+SCRIPT = """#!/bin/sh
+cd "$(dirname "$0")"
+echo "$*" >>calls
+case "$*" in
+*"agent list") cat agents ;;
+*"status server") echo "socket: $PWD/sock" ;;
+*"agent focus bad") echo '{"error":{"code":"agent_not_found","message":"no"}}' >&2; exit 1 ;;
+esac
+"""
+
+
+class WatcherTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self) -> None:
+        directory = tempfile.TemporaryDirectory(dir="/tmp" if os.access("/tmp", os.W_OK) else None)
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+        self.set_status("working")
+        self.herdr = self.dir / "herdr"
+        self.herdr.write_text(SCRIPT)
+        self.herdr.chmod(0o755)
+        patch = mock.patch.dict(os.environ, {"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": str(self.dir)})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.changes: asyncio.Queue[tuple[bool, herdr.Status]] = asyncio.Queue()
+
+    def set_status(self, status: str) -> None:
+        agent = {"pane_id": "p1", "agent": "claude", "agent_status": status}
+        (self.dir / "agents").write_text(json.dumps({"result": {"agents": [agent]}}))
+
+    def watch(self, session: str = "", poll_seconds: int = 300) -> None:
+        watcher = Watcher(session, poll_seconds, lambda live, status: self.changes.put_nowait((live, status)))
+        self.addCleanup(watcher.stop)
+
+    async def wait_for(self, live: bool, kind: str, *statuses: str) -> None:
+        async with asyncio.timeout(5):
+            while True:
+                change, status = await self.changes.get()
+                if (change, status.kind, [a.status for a in status.agents]) == (live, kind, list(statuses)):
+                    return
+
+    async def test_events_refresh_and_a_lost_stream_is_reported(self) -> None:
+        writers: list[asyncio.StreamWriter] = []
+
+        async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.readline()
+            writer.write(b'{"result":{"type":"subscription_started"}}\n')
+            writers.append(writer)
+
+        server = await asyncio.start_unix_server(serve, self.dir / "sock")
+        self.watch()
+        await self.wait_for(True, "agents", "working")
+        self.set_status("done")
+        writers[0].write(b'{"event":"pane.agent_status_changed"}\n')
+        await self.wait_for(True, "agents", "done")
+        server.close()
+        writers[0].close()
+        await self.wait_for(False, "agents", "done")
+
+    async def test_polls_without_a_stream(self) -> None:
+        with self.assertLogs("herdr_pip_service.watcher", "WARNING"):
+            self.watch(session="work", poll_seconds=1)
+            await self.wait_for(False, "agents", "working")
+            self.set_status("blocked")
+            await self.wait_for(False, "agents", "blocked")
+        self.assertIn("--session=work agent list", (self.dir / "calls").read_text().splitlines())
+
+    async def test_missing_herdr(self) -> None:
+        self.herdr.unlink()
+        self.watch()
+        await self.wait_for(False, "missing")
+
+    async def test_focus(self) -> None:
+        await herdr.focus_agent("", "p1")
+        self.assertEqual((self.dir / "calls").read_text(), "agent focus p1\n")
+        with self.assertRaisesRegex(herdr.HerdrError, "agent_not_found: no"):
+            await herdr.focus_agent("", "bad")

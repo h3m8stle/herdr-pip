@@ -220,9 +220,14 @@ export default class HerdrPipPreferences extends ExtensionPreferences {
 
         const status = new Adw.PreferencesGroup({
             title: _('Herdr'),
-            description: _('Follows herdr\'s event stream, and polls "herdr agent list" when it is not available.'),
+            description: _(
+                'The separate app herdr-pip-service talks to herdr and reports to this extension over D-Bus. Install it in a terminal:',
+            ),
         });
         page.add(status);
+        for (const command of ['pipx install herdr-pip-service', 'herdr-pip-service install']) {
+            status.add(new Adw.ActionRow({title: command, title_selectable: true}));
+        }
 
         const session = new Adw.EntryRow({
             title: _('Session, empty for the default (Enter to apply)'),

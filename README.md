@@ -4,6 +4,9 @@ A floating badge for [Herdr](https://herdr.dev) on **GNOME Shell 50 (Wayland)**.
 window, fullscreen ones included. Click it, pick an agent, and you land in your own Herdr terminal window on that
 agent.
 
+It has two parts: the GNOME Shell extension (everything you see) and [herdr-pip-service](service/README.md), a Python
+app that runs the `herdr` CLI and reports to the extension over the session D-Bus. The extension starts no processes.
+
 Status: works on GNOME Shell 50.6 (Fedora 44) with herdr 0.9.5.
 
 ## Features
@@ -26,6 +29,15 @@ Status: works on GNOME Shell 50.6 (Fedora 44) with herdr 0.9.5.
 
 ## Install
 
+The service, from PyPI (or `pipx install ./service` from a checkout):
+
+```sh
+pipx install herdr-pip-service
+herdr-pip-service install      # lets D-Bus start it when the extension asks
+```
+
+The extension:
+
 ```sh
 pnpm install
 pnpm run pack
@@ -41,7 +53,8 @@ keeps the old code until the next login, so `disable`/`enable` is not enough.
 Install the zip, not a symlink to `build/` (`scripts/dev-install.sh`). Every build rewrites `build/`, so a running Shell
 ends up with old code and a new schema, and shows State: ERROR until you log out.
 
-Uninstall: `gnome-extensions uninstall herdr-pip@hungify`.
+Uninstall: `gnome-extensions uninstall herdr-pip@hungify`, `herdr-pip-service uninstall` and
+`pipx uninstall herdr-pip-service`.
 
 If State is ERROR, see the error with `journalctl --user -b -o cat | grep -A4 herdr-pip@hungify`. If the extension
 is not listed at all, check that `shell-version` in `src/metadata.json` matches `gnome-shell --version`.
@@ -49,7 +62,8 @@ is not listed at all, check that `shell-version` in `src/metadata.json` matches 
 ## Development
 
 TypeScript compiled by `tsc` into GJS modules in `build/`. The code layout is described in [src/README.md](src/README.md).
-Node.js 24 or newer is required: the unit tests run `.ts` files directly.
+Node.js 24 or newer is required: the unit tests run `.ts` files directly. The service is in [service/](service/) and
+needs [uv](https://docs.astral.sh/uv/).
 
 ```sh
 pnpm install
@@ -60,7 +74,7 @@ A running Shell cannot reload extension code, so develop against a throwaway tes
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | Format, lint, typecheck, unit tests, build. Same as CI |
+| `pnpm check` | Format, lint, typecheck, unit tests (extension and service), build. Same as CI |
 | `pnpm smoke` | End-to-end checks in a headless Shell with a fake herdr (~10 s) |
 | `pnpm dev` | Test Shell in a window, with your real `herdr` and a throwaway HOME |
 | `pnpm dev:fake` | Same, with `test/fake-herdr.sh` (blocked / done / working agents) and `test/fake-herdr-events.py` (event socket: `touch ~/fake-event`) |
@@ -68,11 +82,11 @@ A running Shell cannot reload extension code, so develop against a throwaway tes
 | `pnpm format` | Format with oxfmt |
 | `pnpm run pack` | Build the extension zip into `dist/` |
 | `pnpm pot` | Extract translatable strings into `po/herdr-pip.pot` |
-| `scripts/check-herdr.sh` | After a herdr update: check its schema and output against what `src/herdr.ts` reads |
+| `scripts/check-herdr.sh` | After a herdr update: check its schema and output against what `service/src/herdr_pip_service/herdr.py` reads |
 
 Typical loop:
 
-1. Edit `src/`.
+1. Edit `src/` or `service/`.
 2. Run `pnpm check`, then `pnpm smoke`.
 3. Run `pnpm dev:fake`. At its prompt, start `ptyxis -s -x herdr &` and `ptyxis -s --fullscreen -T FULLSCREEN &`,
    then click the badge.
@@ -86,7 +100,7 @@ screenshots and inject clicks through it, so remove it when done (`scripts/dev-i
 
 ## Known gaps
 
-- The herdr window is found through `/proc` process ancestry. It is not found when herdr runs inside tmux, screen or
+- The service finds the herdr client through `/proc` process ancestry. It is not found when herdr runs inside tmux, screen or
   ssh, in a Flatpak terminal, or under gnome-terminal-server.
 - Over a fullscreen window the badge sits one top-bar height below the screen edge. It does not cover a fullscreen
   window on another monitor.

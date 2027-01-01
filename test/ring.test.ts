@@ -9,7 +9,6 @@ const a = (paneId: string, status: Status): Agent => ({
     paneId,
     status,
     statusLabel: '',
-    focused: false,
     project: '',
     since: null,
 });

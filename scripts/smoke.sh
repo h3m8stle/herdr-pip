@@ -166,6 +166,27 @@ python3 -I "$REPO_ROOT/test/fake-herdr-events.py" "$HOME/fake-herdr.sock" &
 wait_for "with herdr back the agents return in color" '.status.kind == "agents" and (.badgeInactive | not)'
 wait_for "and the event stream reconnects" '.live'
 
+service_pid() {
+    gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+        --method org.freedesktop.DBus.GetConnectionUnixProcessID "$SERVICE_NAME" | tr -dc '0-9 ' | awk '{print $NF}'
+}
+
+service_file="$HOME/.local/share/dbus-1/services/$SERVICE_NAME.service"
+old_pid="$(service_pid)"
+kill "$old_pid"
+wait_for "a service that dies is started again" '.status.kind == "agents" and .live'
+if [ "$(service_pid)" != "$old_pid" ]; then ok "as a new process"; else fail "as a new process"; fi
+
+mv "$service_file" "$HOME/service-file"
+gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null
+kill "$(service_pid)"
+wait_for "without the service the badge is grey and says so" '.status.kind == "no-service" and .badgeInactive'
+mv "$HOME/service-file" "$service_file"
+gdbus call --session --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
+    --method org.freedesktop.DBus.ReloadConfig >/dev/null
+wait_for "installing it is enough to bring the agents back" '.status.kind == "agents"' 35
+
 for _ in 1 2 3 4 5; do
     extension Disable
     extension Enable

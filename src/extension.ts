@@ -6,21 +6,19 @@ import Shell from 'gi://Shell';
 import {Extension, gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {alertSound, badgeWanted, isPaneId, newAttention, stampSince, toastAgents} from './herdr.ts';
+import {alertSound, badgeWanted, newAttention, stampSince, toastAgents} from './herdr.ts';
 import {ringEvents} from './ring.ts';
 import type {Agent, Summary} from './herdr.ts';
 import {APPEARANCE_KEYS} from './appearance.ts';
 import type {Appearance} from './appearance.ts';
 import {OverlayBadge} from './badge.ts';
-import {HerdrCli} from './herdrCli.ts';
-import {HerdrEvents, promisifyEvents} from './herdrEvents.ts';
-import {findHerdrWindow, promisifyGio} from './herdrWindow.ts';
+import {HerdrService, errorText, isNotInstalled} from './herdrService.ts';
+import {findHerdrWindow} from './herdrWindow.ts';
 import {StatusIndicator} from './indicator.ts';
 import type {OnFocus} from './menu.ts';
 import type {Position} from './placement.ts';
 
 const KEY_HOTKEY = 'menu-hotkey';
-const LIVE_POLL_S = 60;
 const SOUNDS = {blocked: 'dialog-warning', done: 'complete'} as const;
 const DBUS_PATH = '/io/github/hungify/HerdrPip';
 const DBUS_XML = `
@@ -36,11 +34,10 @@ class HerdrPip {
     private _settingsRef: Gio.Settings | null;
     private readonly _settingsIds: number[];
     private _dbus: Gio.DBusExportedObject | null;
-    private readonly _herdr: HerdrCli;
-    private readonly _events: HerdrEvents;
+    private readonly _service: HerdrService;
     private _notifications: Gio.Settings | null = new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'});
     private readonly _badge: OverlayBadge;
-    private readonly _cancellable = new Gio.Cancellable();
+    private _destroyed = false;
     private _indicator: StatusIndicator | null = null;
     private _summary: Summary | null = null;
 
@@ -79,32 +76,20 @@ class HerdrPip {
         this._dbus = Gio.DBusExportedObject.wrapJSObject(DBUS_XML, this);
         this._dbus.export(Gio.DBus.session, DBUS_PATH);
 
-        this._herdr = new HerdrCli(
-            () => this._settings.get_string('session'),
-            summary => {
-                this._onSummary(summary);
-            },
-        );
-        this._events = new HerdrEvents(
-            () => this._herdr.base(),
-            () => {
-                this._herdr.refresh();
-            },
-            () => {
-                this._herdr.start(this._pollInterval(), false);
-            },
-        );
+        this._service = new HerdrService(summary => {
+            this._onSummary(summary);
+        });
+        this._watch();
         this._syncIndicator();
 
         this._settingsIds = [
             this._settings.connect('changed::poll-interval', () => {
-                this._herdr.start(this._pollInterval());
+                this._watch();
             }),
             this._settings.connect('changed::session', () => {
                 this._summary = null;
                 this._badge.clearRing();
-                this._events.stop();
-                this._herdr.restart();
+                this._watch();
             }),
             this._settings.connect('changed::show-indicator', () => {
                 this._syncIndicator();
@@ -123,7 +108,6 @@ class HerdrPip {
                 }),
             ),
         ];
-        this._herdr.start(this._pollInterval());
     }
 
     destroy(): void {
@@ -131,13 +115,12 @@ class HerdrPip {
         for (const id of this._settingsIds) {
             this._settings.disconnect(id);
         }
-        this._events.destroy();
-        this._herdr.destroy();
+        this._destroyed = true;
+        this._service.destroy();
         this._notifications = null;
         this._badge.destroy();
         this._indicator?.destroy();
         this._indicator = null;
-        this._cancellable.cancel();
         this._dbus?.unexport();
         this._dbus = null;
         this._settingsRef = null;
@@ -148,9 +131,6 @@ class HerdrPip {
     }
 
     Focus(paneId: string): void {
-        if (!isPaneId(paneId)) {
-            throw new Error(`not a pane id: ${paneId}`);
-        }
         this._focusAgent(paneId);
     }
 
@@ -160,11 +140,6 @@ class HerdrPip {
             polled.kind === 'agents' ? {...polled, agents: stampSince(prev, polled.agents, Date.now())} : polled;
         const changed = JSON.stringify(summary) !== JSON.stringify(this._summary);
         this._summary = summary;
-        if (summary.kind === 'agents') {
-            this._events.setPanes(summary.agents.map(a => a.paneId));
-        } else {
-            this._events.stop();
-        }
         if (summary.kind === 'agents' && !this._quiet()) {
             this._alert(prev, summary.agents);
         }
@@ -199,32 +174,28 @@ class HerdrPip {
     };
 
     private _focusAgent(paneId: string): void {
-        const started = this._herdr.focus(paneId);
-        if (started === 'not-found') {
-            Main.notify('Herdr PiP', _('herdr was not found in PATH or ~/.local/bin'));
+        this._raiseHerdr(paneId).catch((e: unknown) => {
+            if (!this._destroyed) {
+                Main.notify(
+                    'Herdr PiP',
+                    isNotInstalled(e) ? _('herdr-pip-service is not installed. See Settings.') : errorText(e),
+                );
+            }
+        });
+    }
+
+    private async _raiseHerdr(paneId: string): Promise<void> {
+        await this._service.focus(paneId);
+        const ancestries = await this._service.clientAncestries();
+        if (this._destroyed) {
             return;
         }
-        if (started === 'launch-failed') {
-            Main.notify('Herdr PiP', _('Could not start herdr. See the Shell log for details.'));
+        const win = findHerdrWindow(ancestries);
+        if (!win) {
+            Main.notify('Herdr PiP', _('Herdr is not open in a terminal window. Run herdr in a terminal first.'));
             return;
         }
-        findHerdrWindow(this._settings.get_string('session'), this._cancellable)
-            .then(win => {
-                if (this._cancellable.is_cancelled()) {
-                    return;
-                }
-                if (!win) {
-                    Main.notify(
-                        'Herdr PiP',
-                        _('Herdr is not open in a terminal window. Run herdr in a terminal first.'),
-                    );
-                    return;
-                }
-                Main.activateWindow(win, global.display.get_current_time_roundtrip());
-            })
-            .catch((e: unknown) => {
-                console.error(`herdr-pip: finding the herdr window failed: ${String(e)}`);
-            });
+        Main.activateWindow(win, global.display.get_current_time_roundtrip());
     }
 
     private _appearance(): Appearance {
@@ -242,9 +213,8 @@ class HerdrPip {
         return [x, y];
     }
 
-    private _pollInterval(): number {
-        const seconds = this._settings.get_uint('poll-interval');
-        return this._events.live ? Math.max(seconds, LIVE_POLL_S) : seconds;
+    private _watch(): void {
+        this._service.watch(this._settings.get_string('session'), this._settings.get_uint('poll-interval'));
     }
 
     private _syncIndicator(): void {
@@ -281,8 +251,6 @@ export default class HerdrPipExtension extends Extension {
     private _pip: HerdrPip | null = null;
 
     override enable(): void {
-        promisifyGio();
-        promisifyEvents();
         this._pip = new HerdrPip(this);
     }
 

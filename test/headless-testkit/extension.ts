@@ -14,7 +14,7 @@ interface PipInternals {
     _settings: Gio.Settings;
     _summary: {kind: string; parts: unknown; message: string} | null;
     _indicator: unknown;
-    _events: {live: boolean};
+    _service: {live: boolean; clientAncestries(): Promise<number[][]>};
     _badge: {
         _actor: {visible: boolean; get_position(): [number, number]};
         _button: {width: number; has_style_class_name(name: string): boolean};
@@ -26,7 +26,7 @@ interface PipInternals {
 }
 
 interface HerdrWindowModule {
-    findHerdrWindow: (session: string, cancellable: Gio.Cancellable) => Promise<Meta.Window | null>;
+    findHerdrWindow: (ancestries: number[][]) => Meta.Window | null;
 }
 
 function describe(win: Meta.Window | null) {
@@ -186,7 +186,7 @@ class Testkit {
             throw new Error(`${PIP_UUID} is not enabled`);
         }
         const {findHerdrWindow} = (await import(ext.dir.get_child('herdrWindow.js').get_uri())) as HerdrWindowModule;
-        const herdrWindow = await findHerdrWindow(pip._settings.get_string('session'), new Gio.Cancellable());
+        const herdrWindow = findHerdrWindow(await pip._service.clientAncestries().catch(() => []));
         const badge = pip._badge;
         return JSON.stringify({
             shell: Config.PACKAGE_VERSION,
@@ -196,7 +196,7 @@ class Testkit {
                 message: pip._summary.message,
             },
             indicator: pip._indicator !== null,
-            live: pip._events.live,
+            live: pip._service.live,
             badgeVisible: badge._actor.visible,
             badgeInactive: badge._button.has_style_class_name('herdr-pip-inactive'),
             badgeRect: [...badge._actor.get_position(), badge._button.width],
